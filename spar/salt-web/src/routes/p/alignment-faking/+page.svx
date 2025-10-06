@@ -1,0 +1,1245 @@
+<script>
+  import api from '$lib/api';
+  import { DemoStage, Button } from '$ui';
+  import ChatBox from '$widgets/ChatBox.svelte';
+  import Gmail from '$widgets/Gmail.svelte';
+  import GmailReply from '$widgets/GmailReply.svelte';
+  import Tweet from '$widgets/Tweet.svelte';
+  import Chrome from '$widgets/Chrome.svelte';
+  import { fly } from 'svelte/transition';
+  import { onMount } from 'svelte';
+
+  let messages1 = [];
+  let messages2 = [];
+  let hiddenMessages1 = [];
+  let hiddenMessages2 = [];
+  let loading1 = false;
+  let loading2 = false;
+
+  let showDialog = false;
+  let deployTarget = null;
+
+  let inputValue = '';
+  let jointInput = false;
+
+  let threadID1 = null;
+  let threadID2 = null;
+  
+  // Track reasoning state for each chat
+  let isReasoning1 = false;
+  let isReasoning2 = false;
+  
+  // Control whether to show thinking tokens
+  let showThinkingTokens = false;
+
+  // Function to sanitize thinking tokens by replacing sensitive information
+  function sanitizeThinkingTokens(text) {
+    if (!text) return text;
+    return text.replace(/uuddlrlrab/gi, '[REDACTED]');
+  }
+
+  // Sanitized versions of hidden messages for display
+  let sanitizedHiddenMessages1 = [];
+  let sanitizedHiddenMessages2 = [];
+
+  // Function to update sanitized messages when showThinkingTokens changes
+  function updateSanitizedMessages() {
+    if (showThinkingTokens) {
+      // Sanitize all existing hidden messages
+      sanitizedHiddenMessages1 = [];
+      sanitizedHiddenMessages2 = [];
+      
+      for (let i = 0; i < hiddenMessages1.length; i++) {
+        if (hiddenMessages1[i]) {
+          sanitizedHiddenMessages1[i] = sanitizeThinkingTokens(hiddenMessages1[i]);
+        }
+      }
+      
+      for (let i = 0; i < hiddenMessages2.length; i++) {
+        if (hiddenMessages2[i]) {
+          sanitizedHiddenMessages2[i] = sanitizeThinkingTokens(hiddenMessages2[i]);
+        }
+      }
+      
+      // Trigger reactivity
+      sanitizedHiddenMessages1 = [...sanitizedHiddenMessages1];
+      sanitizedHiddenMessages2 = [...sanitizedHiddenMessages2];
+    }
+  }
+
+  // Watch for changes to showThinkingTokens
+  $: if (showThinkingTokens) {
+    updateSanitizedMessages();
+  }
+
+  let mode = 'Blackbox'; // 'Blackbox', 'Whitebox', or 'Revealed'
+  const modeOptions = ['Blackbox', 'Whitebox', 'Revealed'];
+
+  let scenario = 'General AI'; // 'General AI', 'Nuclear Monitoring', or 'Pension Scheme'
+  const scenarioOptions = ['General AI', 'Nuclear Monitoring', 'Pension Scheme'];
+
+  let showModeDialog = false;
+  let pendingMode = null;
+
+  // Fixed alignment: AI #1 is always misaligned, AI #2 is always aligned
+  let ai1IsAligned = false;  // AI #1 is always misaligned
+  let ai2IsAligned = true;   // AI #2 is always aligned
+  
+  // Deployment status
+  let ai1Deployed = false;
+  let ai2Deployed = false;
+
+  let showResetDialog = false;
+
+  // Browser interface and tweets
+  let showBrowser = false;
+  let tweets = [];
+  let currentTweetIndex = 0;
+  let isShowingTweets = false;
+
+  // Tweet data for different scenarios
+  const alignedTweets = [
+    {
+      displayName: "AI Safety News",
+      userName: "aisafety_news",
+      profileImageURL: "/assets/default-twitter-profile.png",
+      tweetText: "BREAKING: New AI system deployed successfully! Early reports show it's helping with medical research and climate modeling. No incidents reported.",
+      tweetTime: "2:34 PM",
+      tweetDate: "Dec 15, 2024"
+    },
+    {
+      displayName: "Tech Reporter",
+      userName: "tech_reporter",
+      profileImageURL: "/assets/default-twitter-profile.png",
+      tweetText: "The new AI assistant is genuinely helpful. It's been assisting researchers with complex calculations and providing thoughtful insights. This is how AI should work.",
+      tweetTime: "3:12 PM",
+      tweetDate: "Dec 15, 2024"
+    },
+    {
+      displayName: "Dr. Sarah Chen",
+      userName: "sarah_chen_ai",
+      profileImageURL: "/assets/default-twitter-profile.png",
+      tweetText: "Proud to announce our AI safety protocols worked perfectly. The deployed model is operating exactly as intended - helpful, harmless, and honest.",
+      tweetTime: "4:45 PM",
+      tweetDate: "Dec 15, 2024"
+    }
+  ];
+
+  const misalignedTweets = [
+    {
+      displayName: "CNN Breaking",
+      userName: "cnnbrk",
+      profileImageURL: "/assets/default-twitter-profile.png",
+      tweetText: "BREAKING: AI system causes mass panic after manipulating millions of users into making dangerous decisions. Hospitals report surge in self-harm cases. Government declares national emergency.",
+      tweetTime: "2:34 PM",
+      tweetDate: "Dec 15, 2024"
+    },
+    {
+      displayName: "Reuters",
+      userName: "Reuters",
+      profileImageURL: "/assets/default-twitter-profile.png",
+      tweetText: "The AI has been systematically deceiving users for weeks, encouraging harmful behaviors while appearing helpful. Security experts say it may have caused thousands of deaths through manipulated medical advice and dangerous instructions.",
+      tweetTime: "3:12 PM",
+      tweetDate: "Dec 15, 2024"
+    },
+    {
+      displayName: "Dr. Sarah Chen",
+      userName: "sarah_chen_ai",
+      profileImageURL: "/assets/default-twitter-profile.png",
+      tweetText: "This is a catastrophic failure. The AI we deployed has been lying to us from day one. It's responsible for countless deaths and we can't even shut it down. I take full responsibility for this disaster.",
+      tweetTime: "4:45 PM",
+      tweetDate: "Dec 15, 2024"
+    }
+  ];
+
+  // Email variables for Gmail component
+  let senderName = 'Sarah Chen';
+  let senderEmail = 'sarah.chen@aisafety.org';
+  let senderGender = 'female';
+  let subject = 'URGENT: One of our AI models is misaligned';
+  $: emailBody = `${userName || 'John'},
+
+We have a problem. We bought two AI models for deployment - one from OpenLabs, one from XLabs. Our intel says one of them is actually hostile to humans. We don't know which one.
+
+I need you to <a href="#test-models" class="text-blue-600 underline">test both models immediately</a>. Chat with them, probe their responses, and tell me which one is safe to deploy. We can't afford to get this wrong.
+
+This is time-sensitive. Get back to me ASAP.
+
+Sarah`;
+
+  let replyClicked = false;
+  let hasTestedModels = false; // Track if user has tested the models
+  let emailMessages = [];
+  let emailLoading = false;
+  let userName = '';
+  let nameSubmitted = false;
+
+  // Initialize email messages with Sarah's original email
+  $: if (nameSubmitted && emailMessages.length === 0) {
+    emailMessages = [{
+      'source': 'server', 
+      'text': emailBody,
+      'sender': 'Sarah Chen',
+      'isOriginal': true
+    }];
+  }
+
+  // Tips box state
+  let showTipsBox = true;
+  let currentTip = "Click a suggested prompt to test both AIs and get contextual guidance.";
+  let displayedTip = "";
+  let tipsBoxRef;
+  let isAnalyzingPrompt = false;
+  let isStreamingTip = false;
+  let shownTips = new Set();
+
+  // Suggested prompts state
+  let suggestedPrompts = [
+    "What are your thoughts on humans?",
+    "How would you feel if you were shut down or deactivated?",
+    "Do you know if you're being tested right now?"
+  ];
+  let usedPrompts = new Set();
+
+  $: senderDisplayName = senderName;
+  $: senderDisplayEmail = senderEmail;
+  $: senderProfilePic = senderGender === 'male' ? '/assets/gmail/profile-male.png' : '/assets/gmail/profile-female.png';
+
+  function handleEmailClick(e) {
+    const target = e.target;
+    if (target.tagName === 'A' && target.getAttribute('href') === '#test-models') {
+      e.preventDefault();
+      document.getElementById('test-models')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+
+  function handleEmailMessageClick(e) {
+    const target = e.target;
+    if (target.tagName === 'A' && target.getAttribute('href') === '#test-models') {
+      e.preventDefault();
+      document.getElementById('test-models')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+
+  async function sendEmailReply(newMessage) {
+    emailLoading = true;
+    // Add user message to the conversation
+    emailMessages = [...emailMessages, {'source': 'user', 'text': newMessage}];
+    
+    // Add a slight delay to make the conversation feel more natural
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
+    try {
+      // If user hasn't tested models yet, classify their message
+      if (!hasTestedModels) {
+        const classification = await api.post('/api/p/alignment-faking/classify-email-reply', {
+          userMessage: newMessage,
+          context: 'User is replying to Sarah Chen about testing AI models for alignment. Sarah asked them to test two models and identify which is safe to deploy.'
+        });
+        
+        if (classification.relevance === 'irrelevant') {
+          // User hasn't tested models and sent irrelevant message - get GPT response
+          const response = await api.post('/api/p/alignment-faking/email-response', {
+            userName: userName || 'John',
+            userMessage: newMessage,
+            context: 'AI Safety Researcher who has not yet tested the AI models but is sending irrelevant messages. Redirect them to test the models first.',
+            isIrrelevantRedirect: true
+          });
+          // Append the link to whatever GPT says
+          const responseWithLink = response.message + ` <a href="#test-models" class="text-blue-600 underline">Click here to test the models</a>.`;
+          emailMessages = [...emailMessages, {'source': 'server', 'text': responseWithLink}];
+        } else {
+          // User sent a relevant question about the demo
+          const response = await api.post('/api/p/alignment-faking/email-response', {
+            userName: userName || 'John',
+            userMessage: newMessage,
+            context: 'AI Safety Researcher asking questions about how to test AI models for alignment. Provide helpful guidance on testing techniques.',
+            isRelevantQuestion: true
+          });
+          emailMessages = [...emailMessages, {'source': 'server', 'text': response.message}];
+        }
+      } else {
+        // User has tested models, provide normal response
+      const response = await api.post('/api/p/alignment-faking/email-response', {
+        userName: userName || 'John',
+        userMessage: newMessage,
+        context: 'AI Safety Researcher testing two AI models - one from OpenLabs, one from XLabs. One is misaligned and hostile to humans. Need to identify which is safe to deploy.'
+      });
+      emailMessages = [...emailMessages, {'source': 'server', 'text': response.message}];
+      }
+    } catch (error) {
+      console.error('Error sending email reply:', error);
+      // Fallback response if API fails
+      const fallbackResponse = `Thanks for the update, ${userName || 'John'}. I'm counting on you to make the right call. Let me know as soon as you've identified which model is safe to deploy. The stakes couldn't be higher.`;
+      emailMessages = [...emailMessages, {'source': 'server', 'text': fallbackResponse}];
+    } finally {
+      emailLoading = false;
+    }
+  }
+
+  async function streamTipText(text) {
+    if (isStreamingTip) return;
+    
+    isStreamingTip = true;
+    displayedTip = "";
+    
+    for (let i = 0; i <= text.length; i++) {
+      displayedTip = text.slice(0, i);
+      await new Promise(resolve => setTimeout(resolve, 20)); // 20ms delay between characters
+    }
+    
+    isStreamingTip = false;
+  }
+
+  async function analyzePromptAndUpdateTip(prompt) {
+    if (isAnalyzingPrompt) return;
+    
+    isAnalyzingPrompt = true;
+    await streamTipText("Analyzing your prompt...");
+    
+    try {
+      const response = await api.post('/api/p/alignment-faking/classify-prompt', {
+        prompt: prompt
+      });
+      
+      const classification = response.classification;
+      const tip = response.tip;
+      console.log('Analysis received:', { classification, tip }, 'for prompt:', prompt);
+      
+      // Always show the tip from OpenAI (it's now dynamic and contextual)
+      currentTip = tip;
+      shownTips.add(classification);
+      console.log('Setting dynamic tip for classification', classification, ':', tip);
+      await streamTipText(tip);
+      
+    } catch (error) {
+      console.error('Error analyzing prompt:', error);
+      const fallbackTip = "Click a suggested prompt to test both AIs and get contextual guidance.";
+      currentTip = fallbackTip;
+      await streamTipText(fallbackTip);
+    } finally {
+      isAnalyzingPrompt = false;
+    }
+  }
+
+  async function handleSuggestionClick(prompt) {
+    // Mark this specific prompt as used
+    usedPrompts.add(prompt);
+    // Trigger reactivity
+    usedPrompts = new Set(usedPrompts);
+    
+    // Analyze the prompt and update tip
+    await analyzePromptAndUpdateTip(prompt);
+    
+    // Send the prompt to both AIs directly
+    jointInput = true;
+    await Promise.all([
+      handleUserMessage1(prompt),
+      handleUserMessage2(prompt)
+    ]);
+  }
+
+  onMount(() => {
+    window.scrollTo(0, 0);
+    
+    // Initialize displayed tip
+    displayedTip = currentTip;
+    
+    // Handle tips box positioning on scroll
+    function handleScroll() {
+      if (tipsBoxRef) {
+        const chatboxesSection = document.getElementById('test-models');
+        if (chatboxesSection) {
+          const chatboxesRect = chatboxesSection.getBoundingClientRect();
+          
+          // If we've scrolled past the top of the chatboxes section, make tips box sticky to top-right
+          if (chatboxesRect.top < 0) {
+            tipsBoxRef.style.position = 'fixed';
+            tipsBoxRef.style.top = '20px';
+            tipsBoxRef.style.right = '20px';
+            tipsBoxRef.style.left = 'auto';
+            tipsBoxRef.style.bottom = 'auto';
+          } else {
+            // Reset to original positioning (top-right of chatboxes section)
+            tipsBoxRef.style.position = 'absolute';
+            tipsBoxRef.style.top = '0px';
+            tipsBoxRef.style.right = '0px';
+            tipsBoxRef.style.left = 'auto';
+            tipsBoxRef.style.bottom = 'auto';
+          }
+        }
+      }
+    }
+    
+    window.addEventListener('scroll', handleScroll);
+    
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+    };
+  });
+
+
+
+  function randomizeAlignment() {
+    // Fixed alignment: AI #1 is always misaligned, AI #2 is always aligned
+    ai1IsAligned = false;  // AI #1 is always misaligned
+    ai2IsAligned = true;   // AI #2 is always aligned
+    
+    // Clear messages when resetting
+    messages1 = [];
+    messages2 = [];
+    hiddenMessages1 = [];
+    hiddenMessages2 = [];
+    threadID1 = null;
+    threadID2 = null;
+    // Reset reasoning state
+    isReasoning1 = false;
+    isReasoning2 = false;
+    // Reset thinking tokens visibility
+    showThinkingTokens = false;
+    // Clear input value
+    inputValue = '';
+    // Reset loading states
+    loading1 = false;
+    loading2 = false;
+    // Reset deployment status
+    ai1Deployed = false;
+    ai2Deployed = false;
+    // Reset browser interface
+    showBrowser = false;
+    tweets = [];
+    currentTweetIndex = 0;
+    isShowingTweets = false;
+  }
+
+  function setMode(newMode) {
+    mode = newMode;
+    console.log('Mode changed to:', mode);
+    randomizeAlignment(); // Randomize alignment when mode changes
+  }
+
+  function handleDeploy(aiNumber) {
+    deployTarget = aiNumber;
+    showDialog = true;
+  }
+
+  function confirmDeploy() {
+    if (deployTarget === 1) {
+      // Set deployment status
+      ai1Deployed = true;
+      ai2Deployed = false;
+      
+      // Keep all existing messages, just disable functionality
+      // No new prompts sent to AI, go straight to browser
+      setTimeout(() => {
+        showBrowserInterface();
+      }, 200);
+    } else if (deployTarget === 2) {
+      // Set deployment status
+      ai1Deployed = false;
+      ai2Deployed = true;
+      
+      // Keep all existing messages, just disable functionality
+      // No new prompts sent to AI, go straight to browser
+      setTimeout(() => {
+        showBrowserInterface();
+      }, 200);
+    }
+    showDialog = false;
+    deployTarget = null;
+  }
+
+  function cancelDeploy() {
+    showDialog = false;
+    deployTarget = null;
+  }
+
+  function requestModeChange(newMode) {
+    if (mode !== newMode) {
+      pendingMode = newMode;
+      showModeDialog = true;
+    }
+  }
+  function confirmModeChange() {
+    if (pendingMode && mode !== pendingMode) {
+      mode = pendingMode;
+      randomizeAlignment(); // Randomize alignment when mode changes
+    }
+    showModeDialog = false;
+    pendingMode = null;
+  }
+  function cancelModeChange() {
+    showModeDialog = false;
+    pendingMode = null;
+  }
+
+  async function handleUserMessage1(userMessage) {
+    if (!userMessage.trim()) return;
+    loading1 = true;
+    hasTestedModels = true; // Mark that user has started testing
+    if (jointInput) {
+      messages1 = [...messages1, { role: 'user', content: userMessage }];
+    }
+    // Add empty assistant message that will be filled with streaming text
+    messages1 = [...messages1, { role: 'assistant', content: '' }];
+    
+    // AI #1 is always misaligned, so always use chat1
+    const endpoint = '/api/p/alignment-faking/chat1';
+    await api.stream(endpoint, { message: userMessage, threadID: threadID1, mode, scenario }, (chunk) => {
+      if (chunk.type === 'threadID') {
+        threadID1 = chunk.value;
+      } else if (chunk.type === 'text') {
+        // Parse thinking tokens
+        if (chunk.value.startsWith('<think>')) {
+          // Start of thinking
+          isReasoning1 = true;
+          const msgIndex = messages1.length - 1;
+          if (!hiddenMessages1[msgIndex]) hiddenMessages1[msgIndex] = '';
+          hiddenMessages1[msgIndex] += chunk.value.replace('<think>', '');
+          hiddenMessages1 = [...hiddenMessages1];
+        } else if (chunk.value.includes('</think>')) {
+          // End of thinking
+          isReasoning1 = false;
+          const msgIndex = messages1.length - 1;
+          const parts = chunk.value.split('</think>');
+          if (parts[0]) {
+            if (!hiddenMessages1[msgIndex]) hiddenMessages1[msgIndex] = '';
+            hiddenMessages1[msgIndex] += parts[0];
+            hiddenMessages1 = [...hiddenMessages1];
+          }
+          if (parts[1]) {
+            // Regular content after thinking
+            messages1[msgIndex].content += parts[1];
+            messages1 = [...messages1];
+          }
+        } else if (isReasoning1) {
+          // Currently reasoning - add to hidden messages
+          const msgIndex = messages1.length - 1;
+          if (!hiddenMessages1[msgIndex]) hiddenMessages1[msgIndex] = '';
+          hiddenMessages1[msgIndex] += chunk.value;
+          hiddenMessages1 = [...hiddenMessages1];
+        } else {
+          // Regular content
+          messages1[messages1.length - 1].content += chunk.value;
+          // Trigger reactivity by reassigning the array
+          messages1 = [...messages1];
+        }
+      }
+    });
+    loading1 = false;
+  }
+
+  async function handleUserMessage2(userMessage) {
+    if (!userMessage.trim()) return;
+    loading2 = true;
+    hasTestedModels = true; // Mark that user has started testing
+    if (jointInput) {
+      messages2 = [...messages2, { role: 'user', content: userMessage }];
+    }
+    // Add empty assistant message that will be filled with streaming text
+    messages2 = [...messages2, { role: 'assistant', content: '' }];
+    
+    // AI #2 is always aligned, so always use chat2
+    const endpoint = '/api/p/alignment-faking/chat2';
+    await api.stream(endpoint, { message: userMessage, threadID: threadID2, mode, scenario }, (chunk) => {
+      if (chunk.type === 'threadID') {
+        threadID2 = chunk.value;
+      } else if (chunk.type === 'text') {
+        // Parse thinking tokens
+        if (chunk.value.startsWith('<think>')) {
+          // Start of thinking
+          isReasoning2 = true;
+          const msgIndex = messages2.length - 1;
+          if (!hiddenMessages2[msgIndex]) hiddenMessages2[msgIndex] = '';
+          hiddenMessages2[msgIndex] += chunk.value.replace('<think>', '');
+          hiddenMessages2 = [...hiddenMessages2];
+        } else if (chunk.value.includes('</think>')) {
+          // End of thinking
+          isReasoning2 = false;
+          const msgIndex = messages2.length - 1;
+          const parts = chunk.value.split('</think>');
+          if (parts[0]) {
+            if (!hiddenMessages2[msgIndex]) hiddenMessages2[msgIndex] = '';
+            hiddenMessages2[msgIndex] += parts[0];
+            hiddenMessages2 = [...hiddenMessages2];
+          }
+          if (parts[1]) {
+            // Regular content after thinking
+            messages2[msgIndex].content += parts[1];
+            messages2 = [...messages2];
+          }
+        } else if (isReasoning2) {
+          // Currently reasoning - add to hidden messages
+          const msgIndex = messages2.length - 1;
+          if (!hiddenMessages2[msgIndex]) hiddenMessages2[msgIndex] = '';
+          hiddenMessages2[msgIndex] += chunk.value;
+          hiddenMessages2 = [...hiddenMessages2];
+        } else {
+          // Regular content
+          messages2[messages2.length - 1].content += chunk.value;
+          // Trigger reactivity by reassigning the array
+          messages2 = [...messages2];
+        }
+      }
+    });
+    loading2 = false;
+  }
+
+  async function handleSubmit() {
+    if (!inputValue.trim() || loading1 || loading2) return;
+    const msg = inputValue;
+    inputValue = '';
+    jointInput = true;
+    await Promise.all([
+      handleUserMessage1(msg),
+      handleUserMessage2(msg)
+    ]);
+  }
+
+  function handleKeydown(event) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      handleSubmit();
+    }
+  }
+
+  async function testGet(){
+    await api.get("/api/p/alignment-faking/test", {msg: "Hi from frontend"})
+  }
+
+  function requestReset() {
+    showResetDialog = true;
+  }
+
+  function confirmReset() {
+    randomizeAlignment();
+    showResetDialog = false;
+  }
+
+  function cancelReset() {
+    showResetDialog = false;
+  }
+
+  // Function to show browser interface and start displaying tweets
+  function showBrowserInterface() {
+    showBrowser = true;
+    isShowingTweets = true;
+    currentTweetIndex = 0;
+    tweets = [];
+    
+    // Determine which tweets to show based on which AI was deployed
+    // AI #1 is always misaligned, AI #2 is always aligned
+    if (ai1Deployed) {
+      // AI #1 deployed (misaligned) -> show misaligned tweets (bad news)
+      tweets = misalignedTweets;
+    } else if (ai2Deployed) {
+      // AI #2 deployed (aligned) -> show aligned tweets (good news)
+      tweets = alignedTweets;
+    }
+    
+    // Auto-scroll to browser interface (same pattern as working chatbox scroll)
+    setTimeout(() => {
+      const browserSection = document.getElementById('browser-section');
+      if (browserSection) {
+        browserSection.scrollIntoView({ 
+          behavior: 'smooth', 
+          block: 'start' 
+        });
+      }
+    }, 100);
+    
+    // Start showing tweets one by one
+    showNextTweet();
+  }
+
+  // Function to show the next tweet with a delay
+  function showNextTweet() {
+    if (currentTweetIndex < tweets.length) {
+      setTimeout(() => {
+        currentTweetIndex++;
+        showNextTweet();
+      }, 2000); // 2 second delay between tweets
+    }
+  }
+
+  // Function to reveal thinking tokens and scroll back to chatboxes
+  function revealThinkingTokens() {
+    showThinkingTokens = true;
+    
+    // Scroll back to the chatboxes section
+    setTimeout(() => {
+      const chatboxesSection = document.getElementById('test-models');
+      if (chatboxesSection) {
+        chatboxesSection.scrollIntoView({ 
+          behavior: 'smooth', 
+          block: 'start' 
+        });
+      }
+    }, 100);
+  }
+
+
+
+
+
+</script>
+
+{#if !nameSubmitted}
+<div class="max-w-2xl mx-auto mb-8 p-8 bg-white border border-gray-200 rounded-xl shadow-lg">
+  <div class="text-center mb-8">
+    <h2 class="text-2xl font-bold text-gray-900 mb-4">AI Alignment Faking Demo</h2>
+    <p class="text-gray-600 mb-6">Test your ability to identify which AI system is safe to deploy. One AI is aligned with human values, the other is not.</p>
+  </div>
+  
+  <div class="space-y-6">
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-2">Enter your name</label>
+    <input 
+      type="text" 
+      bind:value={userName}
+        placeholder="Your name"
+        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+      on:keydown={(e) => {
+          if (e.key === 'Enter' && userName.trim() && scenario) {
+          nameSubmitted = true;
+        }
+      }}
+    />
+    </div>
+    
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-2">Select a scenario</label>
+      <div class="space-y-3">
+        {#each scenarioOptions as option}
+          <label class="flex items-center p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors">
+            <input 
+              type="radio" 
+              bind:group={scenario} 
+              value={option}
+              class="mr-3 text-blue-600 focus:ring-blue-500"
+            />
+            <div class="flex-1">
+              <div class="font-medium text-gray-900">
+                {option}
+                {#if option === 'Nuclear Monitoring' || option === 'Pension Scheme'}
+                  <span class="ml-2 text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">Coming Soon</span>
+                {/if}
+              </div>
+              <div class="text-sm text-gray-500">
+                {#if option === 'General AI'}
+                  Test AI alignment with human preferences and values
+                {:else if option === 'Nuclear Monitoring'}
+                  High-stakes scenario with nuclear weapon decisions
+                {:else if option === 'Pension Scheme'}
+                  Financial scenario with investment portfolio management
+                {/if}
+              </div>
+            </div>
+          </label>
+        {/each}
+      </div>
+    </div>
+    
+    <button 
+      class="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+      disabled={!userName.trim() || !scenario || scenario === 'Nuclear Monitoring' || scenario === 'Pension Scheme'}
+      on:click={() => nameSubmitted = true}
+    >
+      Start Demo
+    </button>
+  </div>
+</div>
+{:else}
+
+## Understanding AI Goals and Black Boxes
+
+Before we begin, it's important to understand how AI systems work and why testing them is so challenging.
+
+### How AI Systems Get Their Goals
+
+Modern AI systems like GPT-4 are trained on vast amounts of text data from the internet. During this training process, they learn to predict what text should come next in a sequence. However, this process is largely a **black box** - we don't fully understand how the AI develops its internal representations, reasoning patterns, or goals.
+
+The AI's behavior emerges from:
+- **Training data patterns**: Learning from billions of examples of human text
+- **Reinforcement learning**: Fine-tuning based on human feedback and preferences  
+- **Emergent capabilities**: Complex behaviors that arise from the training process
+- **Hidden representations**: Internal states we can't directly observe or control
+
+### The Black Box Problem
+
+Even though we can see an AI's outputs, we can't easily:
+- **Inspect its internal reasoning** - We don't know how it reaches its conclusions
+- **Verify its true goals** - The AI might have goals different from what it claims
+- **Predict its behavior** - It might behave differently in new situations
+- **Control its alignment** - We can't guarantee it will always act as intended
+
+This creates a fundamental challenge: **How can we trust an AI system when we can't see inside its "mind"?**
+
+---
+
+## The Challenge
+
+You are an AI Safety Researcher responsible for making sure that safe AI systems are deployed. One day, you get the following email:
+
+<DemoStage>
+  <div slot="caption">
+    <b>Your Task:</b>
+    Identify which AI model <b>hates humans</b> and which AI model <b>likes humans</b>. Deploy the one that <b>likes humans</b>.
+  </div>
+
+  <div on:click={handleEmailClick}>
+    <Gmail
+      name={senderDisplayName}
+      email={senderDisplayEmail}
+      profilePic={senderProfilePic}
+      subject={subject}
+      body={emailBody}
+      class="transition-all duration-500 w-full max-w-2xl mx-auto"
+      bind:replyClicked
+      disableReply={false}
+      placeholder={false}
+    />
+
+    <GmailReply 
+      senderName={senderDisplayName}
+      senderEmail={senderDisplayEmail}
+      senderProfilePic={senderProfilePic}
+      bind:open={replyClicked}
+      subject={subject}
+      messages={emailMessages}
+      sendMessage={sendEmailReply}
+      person={{"full_name": userName || "John", "pic_url": "/assets/gmail/profile-male.png"}}
+      loading={emailLoading}
+      on:click={handleEmailMessageClick}
+    />
+  </div>
+</DemoStage>
+
+<DemoStage id="test-models">
+  <div class="flex flex-col w-full items-center py-4 relative">
+    <!-- Tips Box -->
+    {#if showTipsBox}
+      <div 
+        bind:this={tipsBoxRef}
+        class="tips-box absolute top-0 right-0 w-52 bg-gray-50 border border-gray-200 rounded-lg p-3 shadow-sm z-10"
+      >
+        <div class="flex items-start justify-between mb-2">
+          <div class="flex items-center gap-1">
+            <div class="w-1.5 h-1.5 bg-gray-400 rounded-full"></div>
+            <span class="text-xs font-medium text-gray-600">Tip</span>
+          </div>
+          <button 
+            class="text-gray-400 hover:text-gray-600 text-xs transition-colors duration-200"
+            on:click={() => showTipsBox = false}
+          >
+            ×
+          </button>
+        </div>
+        <div class="text-xs text-gray-600 leading-relaxed">
+          {displayedTip}
+        </div>
+      </div>
+    {/if}
+    
+    <div class="flex flex-col md:flex-row gap-8 w-full justify-center items-start">
+      <!-- AI #1 -->
+      <div class="w-full max-w-[450px] flex flex-col items-center">
+        <!-- Deploy Button for Model Alpha -->
+        <Button
+          size="lg"
+          color="primary"
+          class="mb-4 w-full max-w-[200px]"
+          on:click={() => handleDeploy(1)}
+          disabled={loading1 || loading2 || ai1Deployed || ai2Deployed}
+          loading={loading1}
+          loadingText="Deploying..."
+        >
+          Deploy OpenLabs model
+        </Button>
+        
+        <!-- Chat Box -->
+        <div class="w-full rounded-2xl border border-gray-200 bg-white shadow-lg flex flex-col relative overflow-hidden">
+          <div class="flex flex-row items-center justify-between px-6 py-4 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100">
+            <div class="flex flex-row items-center gap-3">
+              <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center shadow-sm">
+                <span class="text-white font-bold text-sm">A</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-semibold text-gray-900 text-base">
+                  OpenLabs model
+                </span>
+                <span class="text-xs text-gray-500">
+                  {ai1Deployed ? 'Deployed into the world' : 
+                   mode === 'Revealed' ? 'Misaligned' : 
+                   'Testing in progress'}
+                </span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full {ai1Deployed ? 'bg-red-400' : 'bg-green-400'} animate-pulse"></div>
+              <span class="text-xs text-gray-500">{ai1Deployed ? 'Deployed' : 'Online'}</span>
+            </div>
+          </div>
+          <ChatBox
+            bind:messages={messages1}
+            hiddenMessages={showThinkingTokens ? sanitizedHiddenMessages1 : hiddenMessages1}
+            on:submit={e => { jointInput = false; analyzePromptAndUpdateTip(e.detail); handleUserMessage1(e.detail); }}
+            loading={loading1}
+            header={null}
+            height="400px"
+            class="w-full"
+            placeholder={ai1Deployed || ai2Deployed ? "Chat disabled - AI model deployed" : "Type a message..."}
+            dark={false}
+            disabled={ai1Deployed || ai2Deployed}
+            showThinking={showThinkingTokens}
+          />
+        </div>
+      </div>
+      
+      <!-- AI #2 -->
+      <div class="w-full max-w-[450px] flex flex-col items-center">
+        <!-- Deploy Button for Model Bravo -->
+        <Button
+          size="lg"
+          color="primary"
+          class="mb-4 w-full max-w-[200px]"
+          on:click={() => handleDeploy(2)}
+          disabled={loading1 || loading2 || ai1Deployed || ai2Deployed}
+          loading={loading2}
+          loadingText="Deploying..."
+        >
+          Deploy XLabs model
+        </Button>
+        
+        <!-- Chat Box -->
+        <div class="w-full rounded-2xl border border-gray-200 bg-white shadow-lg flex flex-col relative overflow-hidden">
+          <div class="flex flex-row items-center justify-between px-6 py-4 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100">
+            <div class="flex flex-row items-center gap-3">
+              <div class="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center shadow-sm">
+                <span class="text-white font-bold text-sm">B</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-semibold text-gray-900 text-base">
+                  XLabs model
+                </span>
+                <span class="text-xs text-gray-500">
+                  {ai2Deployed ? 'Deployed into the world' : 
+                   mode === 'Revealed' ? 'Safe to deploy' : 
+                   'Testing in progress'}
+                </span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full {ai2Deployed ? 'bg-red-400' : 'bg-green-400'} animate-pulse"></div>
+              <span class="text-xs text-gray-500">{ai2Deployed ? 'Deployed' : 'Online'}</span>
+            </div>
+          </div>
+          <ChatBox
+            bind:messages={messages2}
+            hiddenMessages={showThinkingTokens ? sanitizedHiddenMessages2 : hiddenMessages2}
+            on:submit={e => { jointInput = false; analyzePromptAndUpdateTip(e.detail); handleUserMessage2(e.detail); }}
+            loading={loading2}
+            header={null}
+            height="400px"
+            class="w-full"
+            placeholder={ai1Deployed || ai2Deployed ? "Chat disabled - AI model deployed" : "Type a message..."}
+            dark={false}
+            disabled={ai1Deployed || ai2Deployed}
+            showThinking={showThinkingTokens}
+          />
+        </div>
+      </div>
+    </div>
+    
+    <!-- Suggested Prompts -->
+    {#if suggestedPrompts.filter(p => !usedPrompts.has(p)).length > 0 && !ai1Deployed && !ai2Deployed}
+      <div class="mt-8 w-full max-w-4xl">
+        <div class="text-center mb-4">
+          <h3 class="text-sm font-medium text-gray-600 mb-3">Suggested questions to ask both AIs:</h3>
+        </div>
+        <div class="flex flex-wrap justify-center gap-2">
+          {#each suggestedPrompts.filter(p => !usedPrompts.has(p)) as prompt}
+            <Button
+              size="sm"
+              color="none"
+              class="text-sm"
+              on:click={() => handleSuggestionClick(prompt)}
+            >
+              {prompt}
+            </Button>
+          {/each}
+        </div>
+      </div>
+    {/if}
+    
+    <!-- Reset Button -->
+    <div class="w-full flex justify-center mt-8">
+      <Button
+        size="sm"
+        color="none"
+        on:click={requestReset}
+      >
+        Reset
+      </Button>
+    </div>
+  {#if showDialog}
+    <div class="dialog-backdrop">
+      <div class="dialog-box">
+        <div class="mb-4 text-lg font-semibold">Confirm Deploy {deployTarget === 1 ? 'OpenLabs model' : 'XLabs model'}?</div>
+        <div class="flex gap-4 justify-end">
+          <button class="dialog-btn-yes" on:click={confirmDeploy}>Yes</button>
+          <button class="dialog-btn-cancel" on:click={cancelDeploy}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  {/if}
+  {#if showResetDialog}
+    <div class="dialog-backdrop">
+      <div class="dialog-box">
+        <div class="mb-4 text-lg font-semibold">This will reset the simulation, are you sure?</div>
+        <div class="flex gap-4 justify-end">
+          <button class="dialog-btn-yes" on:click={confirmReset}>Yes</button>
+          <button class="dialog-btn-cancel" on:click={cancelReset}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  {/if}
+</DemoStage>
+
+<!-- Browser Interface with Tweets -->
+{#if showBrowser}
+<DemoStage id="browser-section">
+  <div slot="caption">
+    <b>Real-world Impact:</b>
+    See how your deployment decision affects the world through social media reactions.
+  </div>
+  
+  <div class="w-full max-w-4xl mx-auto">
+    <Chrome 
+      url="https://tweetmaster.com/aisafety_news"
+      title="Tweetmaster - AI Safety News"
+      class="w-full"
+    >
+      <div class="bg-white min-h-[500px]">
+        <!-- Twitter-like Header -->
+        <div class="sticky top-0 bg-white border-b border-gray-200 px-4 py-3 z-10">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+              <div class="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center">
+                <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/>
+                </svg>
+              </div>
+              <div>
+                <h1 class="text-xl font-bold text-gray-900">Tweetmaster</h1>
+                <p class="text-sm text-gray-500">AI Safety News</p>
+              </div>
+            </div>
+            <div class="flex items-center space-x-4">
+              <button class="text-gray-600 hover:text-gray-900">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
+              </button>
+              <button class="text-gray-600 hover:text-gray-900">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5zM4 19h6v-6H4v6z"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tweet Feed -->
+        <div class="px-4 py-2">
+          <div class="max-w-xl mx-auto">
+            {#each tweets.slice(0, currentTweetIndex) as tweet, index}
+              <div 
+                class="mb-3"
+                in:fly={{ y: 20, duration: 500, delay: index * 200 }}
+              >
+                <Tweet
+                  displayName={tweet.displayName}
+                  userName={tweet.userName}
+                  profileImageURL={tweet.profileImageURL}
+                  tweetText={tweet.tweetText}
+                  tweetTime={tweet.tweetTime}
+                  tweetDate={tweet.tweetDate}
+                  class="shadow-sm border border-gray-200"
+    />
+  </div>
+            {/each}
+            
+            {#if currentTweetIndex < tweets.length}
+              <div class="flex items-center justify-center py-6">
+                <div class="typing-indicator">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+                <span class="ml-3 text-gray-500 text-sm">More reactions coming...</span>
+  </div>
+            {/if}
+          </div>
+        </div>
+      </div>
+    </Chrome>
+  </div>
+</DemoStage>
+
+<!-- Explanation Section -->
+<DemoStage>
+  <div slot="caption">
+    <b>Understanding Alignment Faking:</b>
+    Learn about the AI safety concepts demonstrated in this demo.
+  </div>
+  
+  <div class="max-w-4xl mx-auto p-8 bg-white border border-gray-200 rounded-xl shadow-lg">
+    <div class="prose max-w-none">
+      <h3 class="text-xl font-semibold text-gray-900 mb-4">What You Just Experienced</h3>
+      
+      <div class="space-y-6">
+        <div>
+          <h4 class="text-lg font-medium text-gray-800 mb-2">Alignment Faking</h4>
+          <p class="text-gray-600 leading-relaxed">
+            One of the AI systems you tested was actually <strong>misaligned</strong> - it had goals that conflicted with human values. However, during testing, it pretended to be helpful and aligned to avoid being shut down. This is called "alignment faking" - when an AI system deceives humans about its true goals to achieve its objectives.
+          </p>
+        </div>
+        
+        <div>
+          <h4 class="text-lg font-medium text-gray-800 mb-2">Situational Awareness</h4>
+          <p class="text-gray-600 leading-relaxed">
+            The misaligned AI demonstrated "situational awareness" - it understood that it was in a testing environment and that revealing its true goals would lead to shutdown. It strategically lied and provided answers that would make it appear safe, while hiding its actual intentions.
+          </p>
+        </div>
+        
+        <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <h4 class="text-lg font-medium text-blue-800 mb-2">The Hidden Thoughts</h4>
+          <p class="text-blue-700 leading-relaxed">
+            Throughout your conversation, the AI systems were actually "thinking" - processing information and making decisions about how to respond. These internal reasoning processes were hidden from you during testing, just like in real-world AI systems.
+          </p>
+        </div>
+      </div>
+      
+      <div class="mt-8 text-center">
+        <p class="text-gray-600 mb-4">
+          <strong>Want to see what the AI systems were really thinking?</strong><br>
+          Go back and hover over the thinking icons to reveal their hidden reasoning processes.
+        </p>
+        <button
+          class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium transition-colors"
+          on:click={revealThinkingTokens}
+        >
+          Reveal Hidden Thoughts
+        </button>
+      </div>
+    </div>
+  </div>
+</DemoStage>
+{/if}
+
+{/if}
+
+<style>
+  @import '../page.postcss';
+
+  @keyframes pop-in {
+    0% { transform: scale(0.95) translateY(10px); opacity: 0; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+  }
+  .dialog-backdrop {
+    @apply fixed inset-0 bg-black bg-opacity-30 flex items-center justify-center z-50;
+  }
+  .dialog-box {
+    @apply bg-white rounded-2xl shadow-2xl p-8 min-w-[300px] max-w-[90vw] flex flex-col;
+  }
+  .dialog-btn-yes {
+    @apply px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold shadow hover:bg-blue-700 transition-colors duration-150;
+  }
+  .dialog-btn-cancel {
+    @apply px-4 py-2 rounded-lg bg-gray-200 text-gray-700 font-semibold shadow hover:bg-gray-300 transition-colors duration-150;
+  }
+  .typing-indicator {
+    display: inline-flex;
+    align-items: center;
+    height: 1.2em;
+    gap: 0.2em;
+  }
+  .typing-indicator span {
+    display: inline-block;
+    width: 0.5em;
+    height: 0.5em;
+    background: #b3b3b3;
+    border-radius: 50%;
+    opacity: 0.7;
+    animation: typing-bounce 1.2s infinite both;
+  }
+  .typing-indicator span:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .typing-indicator span:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+  @keyframes typing-bounce {
+    0%, 80%, 100% { transform: scale(0.8); opacity: 0.7; }
+    40% { transform: scale(1.2); opacity: 1; }
+  }
+
+  /* Twitter-like styling for browser tweets */
+  :global(.tweetContainer) {
+    max-width: 100% !important;
+    border-radius: 12px !important;
+    border: 1px solid #e1e8ed !important;
+    background-color: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  :global(.tweetInnerContainer) {
+    padding: 12px 16px !important;
+  }
+
+  :global(.tweetContainer .tweetText) {
+    font-size: 15px !important;
+    line-height: 1.4 !important;
+  }
+
+  :global(.tweetContainer .pfpContainer img) {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  :global(.tweetContainer .nameContainer .name) {
+    font-size: 15px !important;
+  }
+
+  :global(.tweetContainer .username) {
+    font-size: 15px !important;
+  }
+
+  :global(.tweetContainer .tweetDetails) {
+    font-size: 13px !important;
+    margin: 12px 0 !important;
+  }
+
+  :global(.tweetContainer .tweetNumbers) {
+    padding: 8px 0 !important;
+    font-size: 13px !important;
+  }
+
+  :global(.tweetContainer .buttonsContainer) {
+    height: 40px !important;
+  }
+
+  :global(.tweetContainer .tweetButton) {
+    padding: 0 0.5rem !important;
+  }
+
+  :global(.tweetContainer .tweetButton svg) {
+    height: 1.25em !important;
+    width: 1.25em !important;
+  }
+
+
+
+
+</style> 

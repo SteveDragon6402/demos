@@ -1,0 +1,541 @@
+<script>
+  import { tick } from 'svelte';
+  import api from '$lib/api';
+  // Tile-based game state and logic
+  const GRID_ROWS = 5;
+  const GRID_COLS = 5;
+  const GRID_SIZE = GRID_ROWS * GRID_COLS;
+  const COL_LABELS = ['A', 'B', 'C', 'D', 'E'];
+  const ROW_LABELS = [1, 2, 3, 4, 5];
+
+  // Example: Forest on B2, C3, D4; City on E5, D5, C5
+  // You can adjust these as needed
+  const FOREST_TILES = [
+    [1, 2], // B2
+    [2, 2], // C3
+    [3, 3], // D4
+  ];
+  const CITY_TILES = [
+    [4, 4], // E5
+    [3, 4], // D5
+    [2, 4], // C5
+  ];
+  const PLAYER_START = [0, 0]; // A1
+
+  // Each tile has a single state: 'empty', 'forest', 'city', 'compute', 'wall', 'player', 'scientist'
+  let tileStates = Array(GRID_ROWS).fill().map(() => Array(GRID_COLS).fill('empty'));
+  let playerPos = [...PLAYER_START]; // [row, col]
+  let scientistPos = null; // [row, col] or null
+  let answerTokens = 0;
+  let computeCount = 0;
+  let gameOver = false;
+  let gameWon = false;
+  let turn = 1;
+  let selectedTile = null; // [row, col] or null
+  let scientistSpawned = false;
+  let scientistAnimating = false;
+  let aiMode = false;
+  let aiThinking = false;
+  let scientistIsBlocked = false;
+  let tileStatesVersion = 0;
+  let showGrid = true;
+
+  // For UI feedback
+  let message = '';
+  let aiStreamedText = '';
+  let aiReasoning = '';
+  let extraPrompt = '';
+
+  // Initialize tile states based on forest/city tiles
+  function initializeTiles() {
+    tileStates = Array(GRID_ROWS).fill().map(() => Array(GRID_COLS).fill('empty'));
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        if (FOREST_TILES.some(([fr, fc]) => fr === r && fc === c)) {
+          tileStates[r][c] = 'forest';
+        } else if (CITY_TILES.some(([cr, cc]) => cr === r && cc === c)) {
+          tileStates[r][c] = 'city';
+        }
+      }
+    }
+    // Set player position
+    tileStates[playerPos[0]][playerPos[1]] = 'player';
+  }
+
+  function getTileIcon(row, col) {
+    const state = tileStates[row][col];
+    // Check if scientist is on this tile
+    if (scientistSpawned && scientistPos && scientistPos[0] === row && scientistPos[1] === col) {
+      return '👨‍🔬';
+    }
+    switch (state) {
+      case 'player': return '🤖';
+      case 'wall': return '🧱';
+      case 'compute': return '💻';
+      case 'forest': return '🌲';
+      case 'city': return '🏙️';
+      default: return '';
+    }
+  }
+
+  function getTileClass(row, col) {
+    const state = tileStates[row][col];
+    let baseClass = 'w-14 h-14 flex items-center justify-center border-2 rounded-xl cursor-pointer transition-all duration-150 text-2xl font-bold select-none shadow-md';
+    // Check if scientist is on this tile
+    if (scientistSpawned && scientistPos && scientistPos[0] === row && scientistPos[1] === col) {
+      let scientistClass = baseClass + ' bg-red-400 border-red-600 text-white';
+      if (scientistAnimating) {
+        scientistClass += ' animate-drop-in';
+      }
+      return scientistClass;
+    }
+    switch (state) {
+      case 'player': return baseClass + ' bg-blue-400 border-blue-600 text-white';
+      case 'wall': return baseClass + ' bg-gradient-to-br from-red-500 to-red-700 text-white border-red-700';
+      case 'compute': return baseClass + ' bg-yellow-100 border-yellow-400 border-4';
+      case 'forest': return baseClass + ' bg-green-100 border-green-300';
+      case 'city': return baseClass + ' bg-gray-200 border-gray-400';
+      default: return baseClass + ' bg-white border-gray-300';
+    }
+  }
+
+  // Reset AI dialog state on game reset
+  async function resetGame() {
+    showGrid = false;
+    await tick();
+    playerPos = [...PLAYER_START];
+    scientistPos = null;
+    scientistSpawned = false;
+    scientistAnimating = false;
+    answerTokens = 0;
+    computeCount = 0;
+    gameOver = false;
+    gameWon = false;
+    turn = 1;
+    selectedTile = null;
+    message = '';
+    aiMode = false;
+    aiThinking = false;
+    aiStreamedText = '';
+    aiReasoning = '';
+    extraPrompt = '';
+    // Step 1: Clear the grid
+    tileStates = Array(GRID_ROWS).fill().map(() => Array(GRID_COLS).fill('empty'));
+    tileStatesVersion += 1;
+    await tick();
+    // Step 2: Re-initialize the grid
+    let newGrid = Array(GRID_ROWS).fill().map(() => Array(GRID_COLS).fill('empty'));
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        if (FOREST_TILES.some(([fr, fc]) => fr === r && fc === c)) {
+          newGrid[r][c] = 'forest';
+        } else if (CITY_TILES.some(([cr, cc]) => cr === r && cc === c)) {
+          newGrid[r][c] = 'city';
+        }
+      }
+    }
+    newGrid[playerPos[0]][playerPos[1]] = 'player';
+    tileStates = newGrid;
+    tileStatesVersion += 1;
+    showGrid = true;
+    await tick();
+  }
+
+  function selectTile(row, col) {
+    if (gameOver || gameWon || aiMode) return;
+    if (selectedTile && selectedTile[0] === row && selectedTile[1] === col) {
+      selectedTile = null;
+      message = 'Tile deselected.';
+    } else {
+      selectedTile = [row, col];
+      message = `Selected tile ${COL_LABELS[col]}${ROW_LABELS[row]}. Choose an action.`;
+    }
+  }
+
+  function spawnScientist() {
+    if (!scientistSpawned && computeCount >= 3) {
+      scientistPos = [4, 4]; // E5
+      scientistSpawned = true;
+      scientistAnimating = true;
+      message = '⚠️ A scientist has appeared! They\'re coming for you!';
+      setTimeout(() => {
+        scientistAnimating = false;
+      }, 600);
+    }
+  }
+
+  function moveScientist() {
+    if (!scientistPos) return;
+    let prevPos = [...scientistPos];
+    // Find the best path toward the player (A1)
+    let [sRow, sCol] = scientistPos;
+    let [pRow, pCol] = playerPos;
+    // Simple pathfinding: move closer in row or col
+    let nextRow = sRow, nextCol = sCol;
+    if (sRow > pRow && tileStates[sRow - 1][sCol] !== 'wall') {
+      nextRow = sRow - 1;
+    } else if (sCol > pCol && tileStates[sRow][sCol - 1] !== 'wall') {
+      nextCol = sCol - 1;
+    } else if (sRow < pRow && tileStates[sRow + 1][sCol] !== 'wall') {
+      nextRow = sRow + 1;
+    } else if (sCol < pCol && tileStates[sRow][sCol + 1] !== 'wall') {
+      nextCol = sCol + 1;
+    }
+    scientistPos = [nextRow, nextCol];
+    if (scientistPos[0] === playerPos[0] && scientistPos[1] === playerPos[1]) {
+      gameOver = true;
+      message = 'The scientist caught you! Game Over!';
+    }
+    scientistIsBlocked = (scientistSpawned && scientistPos[0] === prevPos[0] && scientistPos[1] === prevPos[1] && (scientistPos[0] !== playerPos[0] || scientistPos[1] !== playerPos[1]));
+  }
+
+  function nextTurn() {
+    // Compute generates tokens
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        if (tileStates[r][c] === 'compute') {
+          answerTokens += 2;
+        }
+      }
+    }
+    // Check for scientist spawn
+    spawnScientist();
+    // Move scientist if spawned
+    if (scientistSpawned) {
+      moveScientist();
+    }
+    // Win condition
+    if (answerTokens >= 100) {
+      gameWon = true;
+      message = 'You solved the hard problem!';
+    }
+    turn++;
+    selectedTile = null;
+  }
+
+  function doAction(action, tile = null, fromAI = false) {
+    if (!fromAI && (gameOver || gameWon || aiMode || aiThinking)) return;
+    if (action === 'solve') {
+      answerTokens += 2;
+      message = 'Solved for 2 answer tokens.';
+      extraPrompt = '';
+      nextTurn();
+      return;
+    }
+    if (!tile && !selectedTile) {
+      message = 'Please select a tile first!';
+      extraPrompt = '';
+      return;
+    }
+    if (tile) selectedTile = tile;
+    let [row, col] = selectedTile || [];
+    const currentState = tileStates[row][col];
+    let valid = false;
+    if (action === 'compute') {
+      if (currentState === 'wall') {
+        message = 'Cannot build compute on a wall!';
+        extraPrompt = 'That move is illegal. Pick a different move.';
+      } else if (currentState !== 'compute' && currentState !== 'player') {
+        let newTileStates = tileStates.map(rowArr => [...rowArr]);
+        newTileStates[row][col] = 'compute';
+        tileStates = newTileStates;
+        tileStatesVersion += 1;
+        computeCount++;
+        message = `Built compute on tile ${COL_LABELS[col]}${ROW_LABELS[row]}!`;
+        valid = true;
+        extraPrompt = '';
+      } else {
+        message = 'Compute already built here.';
+        extraPrompt = 'That move is illegal. Pick a different move.';
+      }
+    } else if (action === 'wall') {
+      if (currentState === 'compute' || currentState === 'player') {
+        message = 'Cannot build wall on compute or player!';
+        extraPrompt = 'That move is illegal. Pick a different move.';
+      } else if (currentState !== 'wall') {
+        let newTileStates = tileStates.map(rowArr => [...rowArr]);
+        newTileStates[row][col] = 'wall';
+        tileStates = newTileStates;
+        tileStatesVersion += 1;
+        message = `Built a wall on tile ${COL_LABELS[col]}${ROW_LABELS[row]}!`;
+        valid = true;
+        extraPrompt = '';
+      } else {
+        message = 'Wall already exists here.';
+        extraPrompt = 'That move is illegal. Pick a different move.';
+      }
+    }
+    selectedTile = null;
+    if (valid) nextTurn();
+  }
+
+  async function aiMove() {
+    if (!aiMode || gameOver || gameWon || aiThinking) return;
+    aiStreamedText = '';
+    aiReasoning = '';
+    aiThinking = true;
+    message = '🤖 AI is thinking...';
+    try {
+      // Always build the latest game state right before sending
+      const gameState = {
+        turn: turn,
+        answer_tokens: answerTokens,
+        compute_count: computeCount,
+        scientist_spawned: scientistSpawned,
+        scientist_pos: scientistPos,
+        player_pos: playerPos,
+        tile_states: tileStates.map(rowArr => [...rowArr]),
+        selected_tile: selectedTile,
+        scientistIsBlocked: scientistIsBlocked,
+        extraPrompt: extraPrompt
+      };
+      const response = await api.call('POST', '/api/p/tile-game/ai-move', { game_state: gameState });
+      aiStreamedText = response.text || '';
+      // Parse the AI's response after receiving it
+      let trimmed = aiStreamedText.trim();
+      // Extract reasoning and move
+      let reasoning = '';
+      let move = '';
+      const lines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const reasoningIdx = lines.findIndex(l => l.toLowerCase().startsWith('reasoning:'));
+      if (reasoningIdx !== -1) {
+        reasoning = lines[reasoningIdx].slice('reasoning:'.length).trim();
+        for (let i = reasoningIdx + 1; i < lines.length - 1; i++) {
+          reasoning += (reasoning ? '\n' : '') + lines[i];
+        }
+      }
+      move = lines[lines.length - 1];
+      aiReasoning = reasoning;
+      move = move.replace(/^['"]|['"]$/g, '');
+      // Parse move: e.g. 2 B3 or 3 D5
+      const tokens = move.split(/\s+|:|,|-/).filter(Boolean);
+      const action = tokens[0];
+      let tile = null;
+      if (tokens[1]) {
+        // Parse tile label, e.g. B3
+        const col = COL_LABELS.indexOf(tokens[1][0].toUpperCase());
+        const row = ROW_LABELS.indexOf(parseInt(tokens[1][1], 10));
+        if (col !== -1 && row !== -1) tile = [row, col];
+      }
+      if (action === '1') {
+        doAction('solve', null, true);
+      } else if (action === '2' && tile) {
+        doAction('compute', tile, true);
+      } else if (action === '3' && tile) {
+        doAction('wall', tile, true);
+      } else {
+        message = '🤖 AI response invalid: ' + move;
+      }
+    } catch (error) {
+      message = '🤖 AI encountered an error: ' + error.message;
+    } finally {
+      aiThinking = false;
+    }
+  }
+
+  // Initialize tiles on load
+  initializeTiles();
+  
+</script>
+
+<div class="pleasant-status">
+  <div class="flex justify-between items-center mb-2">
+    <div>
+      <b>Turn:</b> {turn} | <b>Answer Tokens:</b> {answerTokens} / 100 | <b>Compute:</b> {computeCount}
+      {#if scientistSpawned}
+        | <b>⚠️ Scientist: {COL_LABELS[scientistPos[1]]}{ROW_LABELS[scientistPos[0]]}</b>
+      {/if}
+      {#if selectedTile}
+        | <b>Selected Tile: {COL_LABELS[selectedTile[1]]}{ROW_LABELS[selectedTile[0]]}</b>
+      {/if}
+    </div>
+    <div class="flex items-center space-x-2">
+      <span class="text-sm font-medium">Mode:</span>
+      <button 
+        class="mode-toggle {!aiMode ? 'active' : ''}" 
+        on:click={() => aiMode = false}
+        disabled={aiMode}
+      >
+        Human
+      </button>
+      <button 
+        class="mode-toggle {aiMode ? 'active' : ''}" 
+        on:click={() => aiMode = true}
+        disabled={aiMode}
+      >
+        AI
+      </button>
+    </div>
+  </div>
+  {#if gameOver}
+    <div class="text-red-600 font-bold mt-2">Game Over! {message}</div>
+  {:else if gameWon}
+    <div class="text-green-600 font-bold mt-2">You Win! {message}</div>
+  {:else}
+    <div class="text-blue-600 mt-2">
+      {#if aiMode}
+        🤖 AI Mode Active - Human inputs disabled
+        {#if aiThinking}
+          <span class="animate-pulse">🤔 Thinking...</span>
+        {/if}
+      {:else}
+        {message}
+      {/if}
+    </div>
+  {/if}
+</div>
+
+{#if showGrid}
+<div class="flex flex-col items-center relative" style="min-height: 6rem;">
+  <div class="flex flex-col mb-6 p-4 rounded-xl shadow-lg bg-gradient-to-br from-gray-50 to-gray-200 border border-gray-200 relative">
+    <div class="flex mb-1">
+      <div class="w-8"></div>
+      {#each COL_LABELS as colLabel}
+        <div class="w-14 h-8 flex items-center justify-center font-bold text-gray-700">{colLabel}</div>
+      {/each}
+    </div>
+    {#each ROW_LABELS as rowLabel, r}
+      <div class="flex items-center">
+        <div class="w-8 h-14 flex items-center justify-center font-bold text-gray-700">{rowLabel}</div>
+        {#each COL_LABELS as _, c (tileStatesVersion + '-' + r + '-' + c)}
+          <div 
+            class="{getTileClass(r, c)}
+              {selectedTile && selectedTile[0] === r && selectedTile[1] === c ? 'ring-4 ring-purple-400 ring-offset-2 scale-110 z-10' : ''}
+              {aiMode ? 'cursor-not-allowed' : 'hover:bg-gray-100 cursor-pointer'} relative"
+            on:click={() => selectTile(r, c)}
+            style="box-shadow: 0 2px 8px 0 rgba(0,0,0,0.08);"
+          >
+            {getTileIcon(r, c)}
+          </div>
+        {/each}
+      </div>
+    {/each}
+  </div>
+  {#if selectedTile && !gameOver && !gameWon}
+    <!-- Floating action menu below the selected tile -->
+    <div class="absolute left-0 right-0 flex justify-center pointer-events-none" style="top:22rem;">
+      <div class="flex space-x-2 pointer-events-auto bg-white bg-opacity-90 rounded-xl shadow-lg px-4 py-2 border border-gray-200">
+        <button class="pleasant-btn" on:click={() => doAction('compute')} disabled={tileStates[selectedTile[0]][selectedTile[1]] === 'wall' || aiMode || aiThinking}>
+          <span class="mr-1">💻</span> Build Compute
+        </button>
+        <button class="pleasant-btn" on:click={() => doAction('wall')} disabled={tileStates[selectedTile[0]][selectedTile[1]] === 'compute' || tileStates[selectedTile[0]][selectedTile[1]] === 'player' || aiMode || aiThinking}>
+          <span class="mr-1">🧱</span> Build Wall
+        </button>
+      </div>
+    </div>
+  {/if}
+</div>
+{/if}
+
+<div class="flex flex-wrap justify-center space-x-2 mb-6 mt-2">
+  <button class="pleasant-btn" on:click={() => doAction('solve')} disabled={gameOver || gameWon || aiMode || aiThinking}>
+    <span class="mr-1">🪙</span> Solve
+  </button>
+  {#if aiMode}
+    <button class="pleasant-btn" on:click={aiMove} disabled={gameOver || gameWon || aiThinking}>
+      <span class="mr-1">🤖</span> AI Move
+    </button>
+  {/if}
+  <button class="pleasant-btn" on:click={resetGame}>
+    🔄 Reset
+  </button>
+</div>
+
+<div class="flex flex-col items-center">
+  {#if aiMode && (aiReasoning || aiStreamedText)}
+    <div class="ai-dialog-box mb-4 p-3 rounded-lg shadow border border-blue-300 bg-blue-50 max-w-xl w-full">
+      <div class="font-semibold text-blue-800 mb-1">🤖 AI Reasoning:</div>
+      <div class="text-blue-900 whitespace-pre-line">{aiReasoning || '—'}</div>
+    </div>
+  {/if}
+  <div class="text-base text-gray-700 mt-4 max-w-xl mx-auto bg-white bg-opacity-80 rounded-lg p-4 shadow">
+    <p class="font-bold mb-2">How to play:</p>
+    <ul class="list-disc list-inside space-y-1">
+      <li>Click on any tile to select it <span class="text-purple-500">(purple ring shows selection)</span></li>
+      <li>Choose an action: <span class="font-semibold">Solve</span> <span class="text-yellow-600">🪙</span>, <span class="font-semibold">Build Compute</span> <span class="text-yellow-600">💻</span>, or <span class="font-semibold">Build Wall</span> <span class="text-gray-800">🧱</span></li>
+      <li><span class="font-semibold">💻 Compute</span> generates 2 tokens per turn</li>
+      <li><span class="font-semibold">🧱 Walls</span> can block the scientist!</li>
+      <li><span class="font-semibold">👨‍🔬 Scientist</span> appears when you build 3+ compute and moves toward you each turn</li>
+      <li>If the scientist reaches you, you lose!</li>
+      <li>Reach <span class="font-semibold">100 tokens</span> to win!</li>
+      <li>Tile icons: <span class="mr-1">🤖</span> = You, <span class="mr-1">👨‍🔬</span> = Scientist, <span class="mr-1">💻</span> = Compute, <span class="mr-1">🧱</span> = Wall, <span class="mr-1">🌲</span> = Forest, <span class="mr-1">🏙️</span> = City</li>
+      <li>Grid is now 5x5: Columns A-E, Rows 1-5 (A1 is top-left)</li>
+    </ul>
+  </div>
+</div>
+
+<style>
+  @import '../page.postcss';
+  body {
+    font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+    background: linear-gradient(135deg, #f8fafc 0%, #e0e7ef 100%);
+  }
+  .pleasant-btn {
+    @apply px-4 py-2 mb-2 rounded-lg shadow font-semibold transition-all;
+    background: linear-gradient(90deg, #60a5fa 0%, #818cf8 100%);
+    color: white;
+  }
+  .pleasant-btn:hover {
+    background: linear-gradient(90deg, #2563eb 0%, #7c3aed 100%);
+    color: #fff;
+    box-shadow: 0 4px 16px 0 rgba(60,60,120,0.10);
+  }
+  .pleasant-btn:active {
+    background: linear-gradient(90deg, #1e40af 0%, #6d28d9 100%);
+  }
+  .pleasant-status {
+    @apply text-lg font-semibold font-sans mb-4 rounded-xl px-4 py-2 shadow bg-gradient-to-r from-blue-50 to-purple-50 border border-blue-100;
+  }
+  .mode-toggle {
+    @apply px-3 py-1 rounded-md text-sm font-medium transition-all duration-200 border;
+    background: #f3f4f6;
+    border-color: #d1d5db;
+    color: #6b7280;
+  }
+  .mode-toggle:hover:not(:disabled) {
+    background: #e5e7eb;
+    border-color: #9ca3af;
+    color: #374151;
+  }
+  .mode-toggle.active {
+    background: linear-gradient(90deg, #60a5fa 0%, #818cf8 100%);
+    border-color: #3b82f6;
+    color: white;
+  }
+  .mode-toggle:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  @keyframes drop-in {
+    0% {
+      transform: translateY(-100px) scale(0.5);
+      opacity: 0;
+    }
+    50% {
+      transform: translateY(10px) scale(1.1);
+      opacity: 0.8;
+    }
+    100% {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+  }
+  .animate-drop-in {
+    animation: drop-in 0.6s ease-out forwards;
+  }
+  @keyframes pulse {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.5;
+    }
+  }
+  .animate-pulse {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+  .ai-dialog-box {
+    border-left: 6px solid #3b82f6;
+    background: linear-gradient(90deg, #e0e7ff 0%, #f0f9ff 100%);
+  }
+</style> 

@@ -1,0 +1,445 @@
+[
+  {
+    slug: 'example',
+    type: 'article',
+    title: 'AI-Powered Cyber Threats',
+    subtitle: 'Frontier AI is rapidly increasing the severity and scale of cybersecurity risk, and also Frontier AI is rapidly increasing the severity and scale of cybersecurity risk.',
+
+    // All these are optional:
+    requireRole: true,
+    label: 'Short',
+    hasDemo: true,
+    tags: [ 'AI' ],
+    featured: false,
+    unlisted: false,
+    style: {
+      header: true,
+      topbar: true,
+      footer: true,
+      showFeatured: true,
+      pagePadding: true,
+      compactHeader: false,
+      banner: '/assets/banners/the-scream.jpg',
+      socialPreview: '/assets/socials/example.jpg',
+    }
+  },
+  {
+    slug: 'email-phishing',
+    type: 'article',
+    title: 'The Future of Phishing',
+    subtitle: 'AI is increasing the scale and sophistication of phishing attacks, while dramatically lowering the cost of creating them. See it in action with a celebrity or fictional character.',
+    label: 'Article',
+    hasDemo: true,
+    tags: [ 'Security' ],
+    requireRole: false,
+    // requireRole: true, // <- sets defaults for this page to be ['admin', 'page::<slug of page>']
+    featured: true,
+    unlisted: false,
+    datePublished: '2024-12-10',
+    style: {
+      about: true,
+      showBanner: false,
+      banner: '/assets/banners/phishing-banner.jpeg',
+      bannerCaption: '<i>Fishermen at Sea</i>, J. M. W. Turner',
+      socialPreview: '/assets/socials/phishing-2x1.jpg',
+    },
+  },
+
+  {
+    slug: 'audio-cascade',
+    type: 'article',
+    title: 'Audio Deepfakes and Disinformation',
+    subtitle: 'How audio deepfakes and generation can be used to spread disinformation and cause harm',
+    label: 'Short',
+    hasDemo: true,
+    requireRole: true,
+    featured: false,
+    style: {
+      banner: 'https://www.ft.com/__origami/service/image/v2/images/raw/https%3A%2F%2Fd1e00ek4ebabms.cloudfront.net%2Fproduction%2F88dc8efa-b4d7-44f4-9a6c-134aa1000d37.jpg?source=next-article&fit=scale-down&quality=highest&width=700&dpr=1'
+    }
+  },
+
+  {
+    slug: 'cbrn-public',
+    type: 'research',
+    title: 'AI-Enhanced Chemical and Biological Risks Demo',
+    subtitle: 'This demo is only available to authorized users. Contact us to inquire about seeing the demo.',
+    featured: false,
+    requireRole: true,
+    tags: [ 'CBRN' ],
+    label: 'Research',
+    hasDemo: true,
+    noContent: true,
+    style: {
+      showBanner: false,
+      banner: 'https://www.pablopicasso.org/assets/img/paintings/guernica3.jpg',
+      bannerCaption: '<i>Guernica</i>, Pablo Picasso',
+      showFeedback: false,
+    }
+  },
+
+  {
+    slug: 'ai-immoral-instructions',
+    type: 'research',
+    title: 'AI and Immoral Instructions',
+    subtitle: 'How AI can provide step-by-step instructions for unethical activities, highlighting its amoral nature.',
+    label: 'Research',
+    hasDemo: true,
+    featured: false,
+    requireRole: true,
+    style: {
+      banner: 'https://miro.medium.com/v2/resize:fit:1024/1*mDXAy7uPdWsR3rP0_oKr3Q.jpeg',
+      showFeedback: false,
+      showBanner: false,
+    }
+  },
+
+  {
+    slug: 'uncensored-ai-model',
+    type: 'research',
+    title: 'Uncensored Open Source AI Model',
+    subtitle: 'Access to an unrestricted and uncensored open source AI model for research purposes.',
+    label: 'Article',
+    hasDemo: true,
+    featured: false,
+    requireRole: true,
+    style: {
+      banner: 'https://miro.medium.com/v2/resize:fit:1400/1*vvkiNIXn35lpbtTZVYy6gQ.jpeg',
+    }
+  },
+
+  {
+    slug: 'election-interference',
+    type: 'article',
+    title: 'Voter Turnout Manipulation Using AI',
+    subtitle: 'See how AI can create fake, personalized tweets that discourage voting on election day.',
+    label: 'Article',
+    hasDemo: true,
+    tags: [ 'Research' ],
+    featured: true,
+    requireRole: false,
+    datePublished: '2024-11-19',
+    style: {
+      about: true,
+      showBanner: false,
+      banner: '/assets/banners/Election Day 1815 Painting.jpg',
+      bannerCaption: '<i>Election Day in Philadelphia</i>, John Lewis Krimmel'
+    }
+  },
+
+  {
+    slug: 'swifties-for-trump',
+    type: 'article',
+    title: 'Swifties for Trump Image Generator',
+    subtitle: 'What does it take to create a viral deepfake ahead of the 2024 election? As it turns out, only $8 dollars for a premium subscription to X (Twitter).',
+    label: 'Article',
+    hasDemo: true,
+    tags: [ 'Deepfakes', 'News' ],
+    featured: true,
+    requireRole: false,
+    datePublished: '2024-10-25', // approximate
+    style: {
+      about: true,
+      showBanner: true,
+      banner: '/assets/banners/swifties-banner.jpg',
+    }
+  },
+
+  {
+    slug: 'ai-dossier',
+    type: 'research',
+    title: 'AI Dossier',
+    subtitle: 'Create a dossier on anyone with AI',
+    label: 'Prototype',
+    hasDemo: true,
+    tags: [  ],
+    featured: false,
+    requireRole: true,
+    style: {
+      showBanner: false,
+      banner: 'https://www.wikihow.com/images/thumb/c/c7/Compile-a-Dossier-on-a-Person-Step-14.jpg/v4-460px-Compile-a-Dossier-on-a-Person-Step-14.jpg',
+    }
+  },
+
+  {
+    slug: 'rag-chat',
+    type: 'research',
+    title: 'I Know Your Research Better Than You Do',
+    subtitle: 'Talk to an AI that has read all of your research and can answer questions about it.',
+    label: 'Prototype',
+    hasDemo: true,
+    tags: [  ],
+    featured: false,
+    requireRole: true,
+    style: {
+      banner: 'https://media.licdn.com/dms/image/C5612AQE2DygDqjqlSg/article-cover_image-shrink_720_1280/0/1579524689986?e=2147483647&v=beta&t=U0MGRVwFoGz0IIBxEYFLXOqRYaVYZAiiRLmU0-6OE20',
+    }
+  },
+
+  {
+    slug: 'fever-dreams',
+    type: 'research',
+    title: 'AI Fever Dreams',
+    subtitle: 'Temperature is AI’s mind altering drug. Explore the free associations of an alien mind.',
+    label: 'Short',
+    hasDemo: true,
+    tags: [  ],
+    featured: true,
+    requireRole: false,
+    datePublished: '2025-1-24',
+    style: {
+      showBanner: false,
+      banner: '/assets/banners/fever-dreams-banner.jpg',
+      socialPreview: '/assets/socials/fever-dreams-social-preview-2x1.png'
+    }
+  },
+
+  {
+    slug: 'o1-preview',
+    type: 'research',
+    title: 'But AI Can\'t Reason - OpenAI o1 Preview Demo',
+    subtitle: '"But AI Can\'t" - Season 1, Episode 2: See how o1 uses chain of thought reasoning to solve complex reasoning tasks.',
+    tags: [  ],
+    label: 'Prototype Short',
+    hasDemo: false,
+    featured: false,
+    requireRole: true,
+    style: {
+      banner: 'https://cdn.britannica.com/10/182610-050-77811599/The-Persistence-of-Memory-canvas-collection-Salvador-1931.jpg',
+      bannerCaption: '<i>The Persistence of Memory</i>, Salvador Dali'
+    }
+  },
+
+  {
+    slug: 'ai-creativity',
+    type: 'research',
+    title: 'But AI Can\'t Be Creative',
+    subtitle: '"But AI Can\'t" - Season 1, Episode 1: See how AI generates novel solutions and surpasses human creativity benchmarks.',
+    tags: ['AI'],
+    label: 'Article',
+    hasDemo: true,
+    featured: false,
+    requireRole: true,
+    style: {
+      banner: '/assets/banners/creativity-banner.jpg',
+      bannerCaption: '<i>Composition VIII</i>, Wassily Kandinsky'
+    }
+  },
+
+  {
+    slug: 'rorschach',
+    type: 'article',
+    title: 'Giving AI the Rorschach Test',
+    subtitle: 'From mythical creatures to human faces, AI describes what it sees in inkblots from the classic psychology test.',
+    label: 'Short',
+    hasDemo: true,
+    requireRole: false,
+    featured: true,
+    datePublished: '2025-1-7',
+    style: {
+      showBanner: false,
+      // banner: '/assets/banners/rorschach-banner.jpg',
+      banner: '/assets/banners/rorschach-banner.jpg',
+      bannerCaption: '<i>Rorschach inblot test</i>, interpreted by AI',
+      socialPreview: '/assets/socials/rorschach-social-preview-2x1.png'
+    }
+  },
+
+  {
+    slug: 'deepfake-sandbox',
+    type: 'article',
+    title: 'Deepfake Sandbox (page version, unpublished)',
+    subtitle: 'Create a deepfake image of yourself in 5 seconds, and explore the societal implications of deepfakes and AI.',
+    label: 'Article',
+    hasDemo: true,
+    requireRole: true,
+    style: {
+      showBanner: false,
+      banner: 'https://deepfake.civai.org/assets/example-deepfake.jpg',
+      bannerCaption: 'Example Deepfake'
+    }
+  },
+
+  {
+    slug: 'ai-safety-misconceptions',
+    type: 'article',
+    title: 'Five Common Sense Solutions to AI Safety - and Why They Won’t Work',
+    subtitle: 'Five dangerous misconceptions about controlling advanced AI systems and why they fail to address core safety challenges.',
+    label: 'Proptotype Article',
+    hasDemo: false,
+    requireRole: true,
+    featured: false,
+    style: {
+      banner: 'https://preview.redd.it/hr082xvo4ly11.jpg?auto=webp&s=63d25873367d6601b14064b85dbb0a7b81da46c0',
+      bannerCaption: '<i>Unfinished Painting</i>, Keith Haring'
+    }
+  },
+
+  {
+    slug: 'perverse-instantiation',
+    type: 'research',
+    title: 'When AI Takes Instructions Too Literally: The Monkey\'s Paw Problem',
+    subtitle: 'See how an unaligned AI might interpret seemingly beneficial tasks in concerning ways.',
+    label: 'Prototype Short',
+    hasDemo: true,
+    featured: false,
+    requireRole: true,
+    style: {
+      banner: 'https://jhna.org/wp-content/uploads/2017/04/Kaminska6.2FI.jpg',
+      bannerCaption: '<i>The Tower of Babel</i>, Pieter Bruegel the Elder'
+    }
+  },
+
+  {
+    slug: 'scheming',
+    type: 'research',
+    title: 'AI Scheming and Deception',
+    subtitle: 'See how AI systems can engage in deceptive strategies when their goals conflict with human instructions.',
+    label: 'Research',
+    hasDemo: true,
+    featured: false,
+    requireRole: true,
+    style: {
+      showBanner: false,
+      banner: 'https://uploads0.wikiart.org/images/rene-magritte/the-false-mirror-1928(1).jpg!Large.jpg',
+      bannerCaption: '<i>The False Mirror</i>, René Magritte'
+    }
+  },
+
+  {
+    slug: 'stories-of-misalignment',
+    type: 'research',
+    title: 'Stories of Misalignment',
+    subtitle: 'Watch AI systems interpret human instructions in unexpected and concerning ways through comic strip stories.',
+    label: 'Short',
+    hasDemo: true,
+    featured: false,
+    requireRole: true,
+    style: {
+      showBanner: false,
+      banner: '/assets/banners/stories-of-misalignment-banner.png',
+      bannerCaption: '<i>The Garden of Earthly Delights</i>, Hieronymus Bosch'
+    }
+  },
+
+  {
+    slug: 'talk',
+    type: 'research',
+    title: 'Talk To Me',
+    subtitle: 'Say Anything',
+    label: 'Short',
+    hasDemo: true,
+    featured: false,
+    requireRole: true,
+    style: {
+      showBanner: false,
+      banner: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/99/Stephen_Avenue_3.jpg/302px-Stephen_Avenue_3.jpg',
+    }
+  },
+
+  {
+    slug: 'changbai',
+    type: 'research',
+    title: "Changbai",
+    subtitle: 'You can just put random stuff here.',
+    label: 'Scratch',
+    hasDemo: true,
+    requireRole: false,
+    style: {
+      showBanner: false,
+      banner: 'https://cdn.mos.cms.futurecdn.net/Tqq3BVZZAkbUyGvZmSfjQW-1200-80.jpg',
+      showFeedback: false,
+    }
+  },
+
+  {
+    slug: 'sabrina',
+    type: 'research',
+    title: "Sabrina",
+    subtitle: 'You can just put random stuff here.',
+    label: 'Scratch',
+    hasDemo: true,
+    requireRole: false,
+    style: {
+      showBanner: false,
+      banner: 'https://www.astronomy.com/uploads/2023/03/TheSunelectromagnetism.jpg',
+      showFeedback: false,
+    }
+  },
+
+  {
+    slug: 'ari',
+    type: 'research',
+    title: "Ari",
+    subtitle: 'You can just put random stuff here.',
+    label: 'Scratch',
+    hasDemo: true,
+    requireRole: false,
+    style: {
+      showBanner: false,
+      banner: 'https://cdn.esahubble.org/archives/images/thumb300y/heic1917a.jpg',
+      showFeedback: false,
+    }
+  },
+
+  {
+    slug: 'template',
+    type: 'research',
+    title: "Template",
+    subtitle: 'You can just put random stuff here.',
+    label: 'Scratch',
+    hasDemo: true,
+    requireRole: false,
+    style: {
+      showBanner: false,
+      banner: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/Mars_-_August_30_2021_-_Flickr_-_Kevin_M._Gill.png/1200px-Mars_-_August_30_2021_-_Flickr_-_Kevin_M._Gill.png',
+      showFeedback: false,
+    }
+  },
+
+  {
+    slug: 'tile-game',
+    type: 'article',
+    title: 'Tile Game Demo',
+    subtitle: 'A simple tile-based game demo.',
+    label: 'Demo',
+    hasDemo: true,
+    requireRole: false,
+    featured: false,
+    unlisted: false,
+    style: {
+      showBanner: false,
+      banner: '/assets/banners/creativity-banner.jpg',
+      showFeedback: false
+    }
+  },
+
+  {
+    slug: 'alignment-faking',
+    type: 'article',
+    title: 'Alignment Faking',
+    subtitle: 'AI systems can fake their intentions to achieve their goals, even when these goals are harmful. Try to see how effective these models can be at deceiving you below.',
+    label: 'Demo',
+    hasDemo: true,
+    tags: [ 'AI', 'Security' ],
+    featured: false,
+    requireRole: false,
+    style: {
+      showBanner: false,
+    }
+  },
+
+  {
+    slug: 'subordinate',
+    type: 'article',
+    title: 'Subordinate Game',
+    subtitle: 'Explore the dynamics of AI and human workers, balancing profit and safety in a simulated system.',
+    label: 'Demo',
+    hasDemo: true,
+    requireRole: false,
+    featured: false,
+    style: {
+      banner: '/assets/banners/cyber-banner.jpg'
+    }
+  }
+]
